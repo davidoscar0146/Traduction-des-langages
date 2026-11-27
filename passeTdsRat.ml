@@ -15,8 +15,34 @@ type t2 = Ast.AstTds.programme
     @param [expr : AstSyntax.expression] : AST d'expression à traduire
     @raise TODO
     *)
-let analyse_tds_expression (tds : tds) (expr : AstSyntax.expression) : AstTds.expression =
-  Booleen true (* failwith "todo"*)
+let rec analyse_tds_expression (tds : tds) (expr : AstSyntax.expression) : AstTds.expression =
+    match expr with
+    | AstSyntax.Booleen b               -> AstTds.Booleen b
+    | AstSyntax.Entier n                -> AstTds.Entier n
+    | AstSyntax.Ident nom               -> 
+        begin
+            match chercherGlobalement tds nom with
+            | None -> raise (IdentifiantNonDeclare nom)
+            | Some (InfoVar _ as info)      -> AstTds.Ident info
+            | Some (InfoConst {valeur; _})  -> AstTds.Entier valeur
+            | Some (InfoFun _)              -> raise (MauvaiseUtilisationIdentifiant nom)
+        end
+    | AstSyntax.Unaire (op, e)          -> 
+        let ne = analyse_tds_expression tds e in
+        AstTds.Unaire (op, ne)
+    | AstSyntax.Binaire (op, e1, e2)    ->
+        let ne1 = analyse_tds_expression tds e1 in
+        let ne2 = analyse_tds_expression tds e2 in
+        AstTds.Binaire (op, ne1, ne2)
+    | AstSyntax.AppelFonction (nom, lp)  ->
+        begin
+            match chercherGlobalement tds nom with
+            | None                      -> raise (IdentifiantNonDeclare nom)
+            | Some (InfoFun _ as info)  ->
+                let nlp = List.map (analyse_tds_expression tds) lp in
+                AstTds.AppelFonction (info, nlp)
+            | Some _                    -> raise (MauvaiseUtilisationIdentifiant nom)
+        end
 
 
 (** Passe de gestion des identifiants pour une instruction :
@@ -145,7 +171,32 @@ and analyse_tds_bloc (tds : tds) (info_opt : info option) (li : AstSyntax.bloc) 
     @param [maintds : tds] : table des symboles principale du programme
     @param [f : AstSyntax.fonction] : AST de fonction à traduire *)
 let analyse_tds_fonction (maintds : tds) (AstSyntax.Fonction(t,f,lp,li)) : AstTds.fonction =
-  failwith "TODO"
+    match chercherLocalement maintds f with
+    | Some _ -> raise (DoubleDeclaration f)
+    | None ->
+        let info = InfoFun {
+            nom = f;
+            typ = Undefined;
+            params = []
+        } in
+        ajouter maintds f info;
+        let tdsf = creerTDSFille maintds in
+        let nlp = List.map 
+                    (fun (tp, nom) ->
+                        match chercherLocalement tdsf nom with
+                        | Some _    -> raise (DoubleDeclaration nom)
+                        | None      -> 
+                            let infop = InfoVar {
+                                nom = nom;
+                                typ = Undefined;
+                                dep = 0;
+                                base = ""
+                            } in
+                            ajouter tdsf nom infop;
+                            (tp, infop)
+                    ) lp in
+                    let nli = analyse_tds_bloc tdsf (Some info) li in
+                    AstTds.Fonction (t, info, nlp, nli)
 
 
 (** Passe de gestion des identifiants pour un programme :
