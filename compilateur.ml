@@ -61,7 +61,7 @@ module CompilateurRat =
     (PasseTdsRat)
     (PasseTypeRat)
     (PassePlacementRat)
-    (PasseCodeNop)
+    (PasseCodeRatToTam)
 
 
 (* + passe de placement mémoire *)
